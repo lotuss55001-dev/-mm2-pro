@@ -2871,3 +2871,70 @@ safeSpawn(function()
 		warn("[Thanwa MM2 v3] UI error: " .. tostring(errUi))
 	end
 end)
+-- [TEMP_XMAS_COIN_TP_START] ลบออกหลังปีใหม่
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+
+local XmasCoinConfig = {
+	Enabled = true,
+	Interval = 0.5,
+	ExpiresAfter = os.time({ year = 2027, month = 1, day = 1, hour = 0, min = 0, sec = 0 }),
+	CoinNameHints = { "coin", "xmas", "christmas", "candy", "token", "present" },
+}
+
+local function isExpired()
+	return os.time() >= XmasCoinConfig.ExpiresAfter
+end
+
+local function looksLikeXmasCoin(obj)
+	if not obj:IsA("BasePart") then
+		return false
+	end
+	local name = string.lower(obj.Name)
+	for _, hint in ipairs(XmasCoinConfig.CoinNameHints) do
+		if string.find(name, hint, 1, true) then
+			return true
+		end
+	end
+	return false
+end
+
+local function findNearestXmasCoin(originPos)
+	local nearest, bestDist = nil, math.huge
+	for _, desc in ipairs(Workspace:GetDescendants()) do
+		if looksLikeXmasCoin(desc) then
+			local dist = (desc.Position - originPos).Magnitude
+			if dist < bestDist then
+				bestDist = dist
+				nearest = desc
+			end
+		end
+	end
+	return nearest
+end
+
+task.spawn(function()
+	while XmasCoinConfig.Enabled do
+		if isExpired() then
+			XmasCoinConfig.Enabled = false
+			warn("[XmasCoinTP] หมดช่วงเทศกาลปีใหม่แล้ว ปิดการทำงานอัตโนมัติ")
+			break
+		end
+
+		local player = Players.LocalPlayer
+		local char = player and player.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+
+		if hrp then
+			local coin = findNearestXmasCoin(hrp.Position)
+			if coin then
+				pcall(function()
+					hrp.CFrame = coin.CFrame + Vector3.new(0, 2, 0)
+				end)
+			end
+		end
+
+		task.wait(XmasCoinConfig.Interval)
+	end
+end)
+-- [TEMP_XMAS_COIN_TP_END]
