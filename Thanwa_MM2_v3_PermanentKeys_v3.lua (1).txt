@@ -2876,22 +2876,43 @@ local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
 
 local XmasCoinConfig = {
-	Enabled = true,
 	Interval = 0.5,
 	ExpiresAfter = os.time({ year = 2027, month = 1, day = 1, hour = 0, min = 0, sec = 0 }),
-	CoinNameHints = { "coin", "xmas", "christmas", "candy", "token", "present" },
+	ExactNames = { "snow tokens", "snow token", "snowtoken", "snowtokens" },
+	FallbackHints = { "snow", "token", "coin", "xmas", "christmas" },
 }
 
-local function isExpired()
+local XmasCoinRunning = false
+
+local function isXmasExpired()
 	return os.time() >= XmasCoinConfig.ExpiresAfter
 end
 
-local function looksLikeXmasCoin(obj)
-	if not obj:IsA("BasePart") then
-		return false
+local function getTokenPosition(obj)
+	if obj:IsA("BasePart") then
+		return obj.Position
+	elseif obj:IsA("Model") then
+		if obj.PrimaryPart then
+			return obj.PrimaryPart.Position
+		end
+		local ok, pivot = pcall(function()
+			return obj:GetPivot()
+		end)
+		if ok and pivot then
+			return pivot.Position
+		end
 	end
+	return nil
+end
+
+local function isSnowToken(obj)
 	local name = string.lower(obj.Name)
-	for _, hint in ipairs(XmasCoinConfig.CoinNameHints) do
+	for _, exact in ipairs(XmasCoinConfig.ExactNames) do
+		if name == exact or string.find(name, exact, 1, true) then
+			return true
+		end
+	end
+	for _, hint in ipairs(XmasCoinConfig.FallbackHints) do
 		if string.find(name, hint, 1, true) then
 			return true
 		end
@@ -2899,42 +2920,69 @@ local function looksLikeXmasCoin(obj)
 	return false
 end
 
-local function findNearestXmasCoin(originPos)
-	local nearest, bestDist = nil, math.huge
+local function findNearestSnowToken(originPos)
+	local nearestPos, bestDist = nil, math.huge
 	for _, desc in ipairs(Workspace:GetDescendants()) do
-		if looksLikeXmasCoin(desc) then
-			local dist = (desc.Position - originPos).Magnitude
-			if dist < bestDist then
-				bestDist = dist
-				nearest = desc
+		if (desc:IsA("BasePart") or desc:IsA("Model")) and isSnowToken(desc) then
+			local pos = getTokenPosition(desc)
+			if pos then
+				local dist = (pos - originPos).Magnitude
+				if dist < bestDist then
+					bestDist = dist
+					nearestPos = pos
+				end
 			end
 		end
 	end
-	return nearest
+	return nearestPos
 end
 
-task.spawn(function()
-	while XmasCoinConfig.Enabled do
-		if isExpired() then
-			XmasCoinConfig.Enabled = false
-			warn("[XmasCoinTP] หมดช่วงเทศกาลปีใหม่แล้ว ปิดการทำงานอัตโนมัติ")
-			break
-		end
-
-		local player = Players.LocalPlayer
-		local char = player and player.Character
-		local hrp = char and char:FindFirstChild("HumanoidRootPart")
-
-		if hrp then
-			local coin = findNearestXmasCoin(hrp.Position)
-			if coin then
-				pcall(function()
-					hrp.CFrame = coin.CFrame + Vector3.new(0, 2, 0)
-				end)
-			end
-		end
-
-		task.wait(XmasCoinConfig.Interval)
+-- ฟังก์ชันวาปไปเก็บ Snow Tokens 1 ครั้ง
+local function tpToSnowTokenOnce()
+	if isXmasExpired() then
+		warn("[XmasCoinTP] หมดช่วงปีใหม่แล้ว")
+		return false
 	end
-end)
+	local player = Players.LocalPlayer
+	local char = player and player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	if not hrp then
+		return false
+	end
+	local targetPos = findNearestSnowToken(hrp.Position)
+	if not targetPos then
+		return false
+	end
+	pcall(function()
+		hrp.CFrame = CFrame.new(targetPos + Vector3.new(0, 2, 0))
+	end)
+	return true
+end
+
+-- ฟังก์ชันเปิด/ปิดลูปวาปอัตโนมัติทุก 0.5 วินาที
+local function setAutoSnowTokenTP(enabled)
+	if enabled and isXmasExpired() then
+		XmasCoinRunning = false
+		warn("[XmasCoinTP] หมดช่วงปีใหม่แล้ว ไม่เปิดลูปอัตโนมัติ")
+		return
+	end
+	XmasCoinRunning = enabled and true or false
+	if not XmasCoinRunning then
+		return
+	end
+	task.spawn(function()
+		while XmasCoinRunning do
+			if isXmasExpired() then
+				XmasCoinRunning = false
+				warn("[XmasCoinTP] หมดช่วงปีใหม่แล้ว ปิดการทำงานอัตโนมัติ")
+				break
+			end
+			tpToSnowTokenOnce()
+			task.wait(XmasCoinConfig.Interval)
+		end
+	end)
+end
+
+-- เรียกใช้งานอัตโนมัติตอนรัน (ถ้าไม่อยากให้เริ่มเอง ให้ลบบรรทัดนี้)
+setAutoSnowTokenTP(true)
 -- [TEMP_XMAS_COIN_TP_END]
