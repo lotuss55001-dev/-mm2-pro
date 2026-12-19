@@ -2874,6 +2874,7 @@ end)
 -- [TEMP_XMAS_COIN_TP_START] ลบออกหลังปีใหม่
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
+local UserInputService = game:GetService("UserInputService")
 
 local XmasCoinConfig = {
 	Interval = 0.5,
@@ -2937,7 +2938,6 @@ local function findNearestSnowToken(originPos)
 	return nearestPos
 end
 
--- ฟังก์ชันวาปไปเก็บ Snow Tokens 1 ครั้ง
 local function tpToSnowTokenOnce()
 	if isXmasExpired() then
 		warn("[XmasCoinTP] หมดช่วงปีใหม่แล้ว")
@@ -2959,7 +2959,7 @@ local function tpToSnowTokenOnce()
 	return true
 end
 
--- ฟังก์ชันเปิด/ปิดลูปวาปอัตโนมัติทุก 0.5 วินาที
+-- ฟังก์ชันเปิด/ปิดลูปวาป Snow Tokens
 local function setAutoSnowTokenTP(enabled)
 	if enabled and isXmasExpired() then
 		XmasCoinRunning = false
@@ -2983,6 +2983,78 @@ local function setAutoSnowTokenTP(enabled)
 	end)
 end
 
--- เรียกใช้งานอัตโนมัติตอนรัน (ถ้าไม่อยากให้เริ่มเอง ให้ลบบรรทัดนี้)
-setAutoSnowTokenTP(true)
+-- ปุ่มลอยเปิด/ปิดบนหน้าจอ (ลากย้ายได้)
+local function createSnowTokenToggleButton()
+	local lp = Players.LocalPlayer
+	local guiParent = (gethui and gethui()) or (lp and lp:FindFirstChildOfClass("PlayerGui"))
+	if not guiParent then
+		return
+	end
+
+	local old = guiParent:FindFirstChild("XmasCoinToggleGui")
+	if old then
+		old:Destroy()
+	end
+
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "XmasCoinToggleGui"
+	gui.ResetOnSpawn = false
+	gui.Parent = guiParent
+
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(0, 150, 0, 42)
+	btn.Position = UDim2.new(0.5, -75, 0.12, 0)
+	btn.BackgroundColor3 = Color3.fromRGB(30, 35, 45)
+	btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	btn.Font = Enum.Font.GothamBold
+	btn.TextSize = 13
+	btn.Text = "Snow TP: OFF"
+	btn.Parent = gui
+
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 10)
+	corner.Parent = btn
+
+	local dragging, dragInput, dragStart, startPos = false, nil, nil, nil
+	btn.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			dragStart = input.Position
+			startPos = btn.Position
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					dragging = false
+				end
+			end)
+		end
+	end)
+	btn.InputChanged:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+			dragInput = input
+		end
+	end)
+	UserInputService.InputChanged:Connect(function(input)
+		if input == dragInput and dragging then
+			local delta = input.Position - dragStart
+			btn.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+		end
+	end)
+
+	btn.MouseButton1Click:Connect(function()
+		if isXmasExpired() then
+			setAutoSnowTokenTP(false)
+			btn.Text = "Snow TP: EXPIRED"
+			btn.BackgroundColor3 = Color3.fromRGB(110, 45, 45)
+			return
+		end
+		local nextState = not XmasCoinRunning
+		setAutoSnowTokenTP(nextState)
+		btn.Text = nextState and "Snow TP: ON (0.5s)" or "Snow TP: OFF"
+		btn.BackgroundColor3 = nextState and Color3.fromRGB(28, 135, 82) or Color3.fromRGB(30, 35, 45)
+	end)
+end
+
+task.spawn(function()
+	pcall(createSnowTokenToggleButton)
+end)
 -- [TEMP_XMAS_COIN_TP_END]
